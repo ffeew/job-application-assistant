@@ -3,6 +3,7 @@ import {
   buildEducationItems,
   buildSkillItems,
   buildWorkExperienceItems,
+  profileFieldsToFill,
 } from "./import-normalizers";
 
 const experience = {
@@ -94,5 +95,55 @@ describe("other imported sections", () => {
     ]);
     expect(items).toHaveLength(1);
     expect(items[0]?.request.category).toBe("technical");
+  });
+});
+
+describe("imported personal details", () => {
+  const blank = {
+    firstName: null,
+    lastName: null,
+    email: null,
+    phone: null,
+    address: null,
+    city: null,
+    state: null,
+    zipCode: null,
+    country: null,
+    linkedinUrl: null,
+    githubUrl: null,
+    portfolioUrl: null,
+    professionalSummary: null,
+  };
+  const imported = {
+    ...blank,
+    firstName: "Imported",
+    phone: "+65 6123 4567",
+    professionalSummary: "Imported summary.",
+  };
+
+  test("without a saved profile, every imported value is filled", () => {
+    expect(profileFieldsToFill(null, imported)).toEqual({
+      firstName: "Imported",
+      phone: "+65 6123 4567",
+      professionalSummary: "Imported summary.",
+    });
+  });
+
+  test("saved values are kept and only blank fields are filled", () => {
+    expect(
+      profileFieldsToFill(
+        { ...blank, firstName: "Alex", phone: "  ", professionalSummary: "" },
+        imported,
+      ),
+    ).toEqual({
+      phone: "+65 6123 4567",
+      professionalSummary: "Imported summary.",
+    });
+  });
+
+  test("nothing to fill, or nothing imported, is null", () => {
+    expect(profileFieldsToFill(imported, imported)).toBeNull();
+    expect(profileFieldsToFill(null, blank)).toBeNull();
+    expect(profileFieldsToFill(blank, null)).toBeNull();
   });
 });

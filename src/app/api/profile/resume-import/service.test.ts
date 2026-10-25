@@ -10,6 +10,7 @@ vi.mock("ai", async (importOriginal) => ({
 
 import { generateText } from "ai";
 import { logger } from "@/lib/logger";
+import type { SavedEntries } from "./saved-entries";
 import { ResumeImportService } from "./service";
 
 const blankProfile = {
@@ -43,10 +44,21 @@ function modelReturns(output: Record<string, unknown>) {
   );
 }
 
-const importText = () =>
+const nothingSaved: SavedEntries = {
+  workExperiences: [],
+  education: [],
+  skills: [],
+  projects: [],
+  certifications: [],
+  achievements: [],
+  references: [],
+};
+
+const importText = (saved = nothingSaved) =>
   new ResumeImportService().importProfileFromResume({
     arrayBuffer: new TextEncoder().encode("Alex Example\nEngineer").buffer,
     mimeType: "text/plain",
+    saved,
   });
 
 beforeEach(() => {
@@ -80,6 +92,35 @@ describe("profile details read by the model", () => {
   test("a mailto link is reduced to its address", async () => {
     modelReturns({ email: "mailto:alex@example.test" });
     expect((await importText()).profile.email).toBe("alex@example.test");
+  });
+});
+
+describe("entries already in the profile", () => {
+  test("a saved skill is left out of the import and reported", async () => {
+    modelReturns({
+      skills: [
+        {
+          name: "TypeScript",
+          category: "technical",
+          proficiencyLevel: null,
+          yearsOfExperience: null,
+        },
+        {
+          name: "Kafka",
+          category: "tool",
+          proficiencyLevel: null,
+          yearsOfExperience: null,
+        },
+      ],
+    });
+    const result = await importText({
+      ...nothingSaved,
+      skills: [{ name: "typescript" }],
+    });
+    expect(result.skills.map((skill) => skill.name)).toEqual(["Kafka"]);
+    expect(result.warnings).toContain(
+      "Already in your profile, so left out: 1 skill.",
+    );
   });
 });
 
@@ -120,6 +161,7 @@ describe("values the profile schema would reject", () => {
       arrayBuffer: new TextEncoder().encode("resume text ".repeat(10_000))
         .buffer,
       mimeType: "text/plain",
+      saved: nothingSaved,
     });
     expect(result.markdown).toHaveLength(60_000);
     expect(result.warnings.join(" ")).toMatch(/only its first part was read/);
@@ -185,6 +227,7 @@ describe("when the model is unavailable", () => {
         "Alex Example\nalex@example.test\nhttps://linkedin.com/in/alex-example\n",
       ).buffer,
       mimeType: "text/plain",
+      saved: nothingSaved,
     });
     expect(result.profile).toMatchObject({
       firstName: "Alex",

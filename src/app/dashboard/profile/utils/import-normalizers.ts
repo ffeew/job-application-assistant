@@ -1,11 +1,14 @@
-import type {
-  CreateAchievementRequest,
-  CreateCertificationRequest,
-  CreateEducationRequest,
-  CreateProjectRequest,
-  CreateReferenceRequest,
-  CreateSkillRequest,
-  CreateWorkExperienceRequest,
+import {
+  createUserProfileSchema,
+  type CreateAchievementRequest,
+  type CreateCertificationRequest,
+  type CreateEducationRequest,
+  type CreateProjectRequest,
+  type CreateReferenceRequest,
+  type CreateSkillRequest,
+  type CreateUserProfileRequest,
+  type CreateWorkExperienceRequest,
+  type UpdateUserProfileRequest,
 } from "@/app/api/profile/validators";
 import type {
   ResumeImportAchievement,
@@ -48,6 +51,21 @@ export const safeString = (value: unknown): string | null => {
 
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
+};
+
+// Imported values only fill fields left blank, so a saved profile is never
+// overwritten.
+export const profileFieldsToFill = (
+  saved: CreateUserProfileRequest | null,
+  imported: CreateUserProfileRequest | null,
+): UpdateUserProfileRequest | null => {
+  if (!imported) return null;
+  const fill: UpdateUserProfileRequest = {};
+  for (const key of createUserProfileSchema.keyof().options) {
+    const value = safeString(imported[key]);
+    if (value && !safeString(saved?.[key])) fill[key] = value;
+  }
+  return Object.keys(fill).length > 0 ? fill : null;
 };
 
 export const joinStringArray = (

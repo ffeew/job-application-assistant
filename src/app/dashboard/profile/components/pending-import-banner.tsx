@@ -7,6 +7,12 @@ import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useImportReviewStore } from "@/app/dashboard/profile/store/import-review-store";
 import type { PendingReviewItem } from "@/app/dashboard/profile/utils/import-normalizers";
+import type {
+  UpdateUserProfileRequest,
+  UserProfileJsonResponse,
+} from "@/app/api/profile/validators";
+import { useCreateUserProfile } from "@/app/dashboard/profile/mutations/use-create-user-profile";
+import { useUpdateUserProfile } from "@/app/dashboard/profile/mutations/use-update-user-profile";
 import { useCreateWorkExperience } from "@/app/dashboard/profile/mutations/use-create-work-experience";
 import { useCreateEducation } from "@/app/dashboard/profile/mutations/use-create-education";
 import { useCreateSkill } from "@/app/dashboard/profile/mutations/use-create-skill";
@@ -32,10 +38,22 @@ async function saveEach<T>(
   return items.length;
 }
 
-export function PendingImportBanner() {
+interface PendingImportBannerProps {
+  profile: UserProfileJsonResponse | null;
+  profileFill: UpdateUserProfileRequest | null;
+}
+
+export function PendingImportBanner({
+  profile,
+  profileFill,
+}: PendingImportBannerProps) {
   const [isSaving, setIsSaving] = useState(false);
 
   const clearImport = useImportReviewStore((state) => state.clear);
+  const profileDraft = useImportReviewStore((state) => state.profile.data);
+  const removeProfileDraft = useImportReviewStore(
+    (state) => state.removeProfileDraft,
+  );
   const pendingWorkExperiences = useImportReviewStore(
     (state) => state.workExperiences,
   );
@@ -71,6 +89,8 @@ export function PendingImportBanner() {
     (state) => state.removeReferenceDraft,
   );
 
+  const createProfileMutation = useCreateUserProfile();
+  const updateProfileMutation = useUpdateUserProfile();
   const createWorkExperienceMutation = useCreateWorkExperience();
   const createEducationMutation = useCreateEducation();
   const createSkillMutation = useCreateSkill();
@@ -80,6 +100,7 @@ export function PendingImportBanner() {
   const createReferenceMutation = useCreateReference();
 
   const pendingSummary = [
+    profileFill && "personal details",
     pendingWorkExperiences.length > 0 &&
       count(pendingWorkExperiences.length, "experience"),
     pendingEducation.length > 0 && `${pendingEducation.length} education`,
@@ -94,6 +115,7 @@ export function PendingImportBanner() {
   ].filter((part): part is string => Boolean(part));
 
   const totalPendingItems =
+    (profileFill ? 1 : 0) +
     pendingWorkExperiences.length +
     pendingEducation.length +
     pendingSkills.length +
@@ -178,6 +200,15 @@ export function PendingImportBanner() {
         ),
         "reference",
       );
+      // Last, so a profile changed in another tab fails only this row and
+      // never holds back the entries above.
+      if (profileFill && profileDraft) {
+        await (profile
+          ? updateProfileMutation.mutateAsync(profileFill)
+          : createProfileMutation.mutateAsync(profileDraft));
+        removeProfileDraft();
+        saved.push("personal details");
+      }
 
       clearImport();
 

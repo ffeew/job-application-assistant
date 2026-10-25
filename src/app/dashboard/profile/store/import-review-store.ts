@@ -43,6 +43,7 @@ type ImportReviewState = {
     data: CreateUserProfileRequest,
     warnings?: string[],
   ) => void;
+  removeProfileDraft: () => void;
   updateWorkExperienceDraft: (
     id: string,
     request: CreateWorkExperienceRequest,
@@ -152,6 +153,9 @@ export const useImportReviewStore = create<ImportReviewState>((set) => ({
         warnings,
       },
     })),
+  // The warnings stay, as they describe the whole import, not only these details.
+  removeProfileDraft: () =>
+    set((state) => ({ profile: { ...state.profile, data: null } })),
   updateWorkExperienceDraft: (id, request) =>
     set((state) => ({
       workExperiences: updateDraft(state.workExperiences, id, request),

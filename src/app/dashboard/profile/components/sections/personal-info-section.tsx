@@ -15,7 +15,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { Notice } from "@/components/ui/notice";
 import { Loader2, Pencil, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { useCreateUserProfile } from "@/app/dashboard/profile/mutations/use-create-user-profile";
@@ -30,14 +29,49 @@ import type { ResumeImportResponse } from "@/app/api/profile/resume-import/valid
 import { FormFieldError } from "@/components/ui/form-field-error";
 import { useImportReviewStore } from "@/app/dashboard/profile/store/import-review-store";
 import { useProfileUIStore } from "@/app/dashboard/profile/store/profile-ui-store";
+import { profileFieldsToFill } from "@/app/dashboard/profile/utils/import-normalizers";
 import {
   EntrySheet,
   FormActions,
+  PendingPanel,
+  PendingRow,
   SectionEmpty,
   SectionHeader,
 } from "../section-parts";
 
 const MAX_FILE_SIZE_BYTES = 8 * 1024 * 1024;
+
+const EMPTY_PROFILE: CreateUserProfileRequest = {
+  firstName: null,
+  lastName: null,
+  email: null,
+  phone: null,
+  address: null,
+  city: null,
+  state: null,
+  zipCode: null,
+  country: null,
+  linkedinUrl: null,
+  githubUrl: null,
+  portfolioUrl: null,
+  professionalSummary: null,
+};
+
+const PROFILE_FIELD_LABELS = [
+  ["firstName", "First name"],
+  ["lastName", "Last name"],
+  ["email", "Email"],
+  ["phone", "Phone"],
+  ["address", "Address"],
+  ["city", "City"],
+  ["state", "State or region"],
+  ["zipCode", "Postcode"],
+  ["country", "Country"],
+  ["linkedinUrl", "LinkedIn URL"],
+  ["githubUrl", "GitHub URL"],
+  ["portfolioUrl", "Portfolio URL"],
+  ["professionalSummary", "Professional summary"],
+] as const;
 
 interface PersonalInfoSectionProps {
   profile: UserProfileJsonResponse | null;
@@ -62,24 +96,14 @@ export function PersonalInfoSection({
   const isEditing = isSheetOpen && editingState?.section === "personal";
 
   const profileDraft = useImportReviewStore((state) => state.profile);
+  const removeProfileDraft = useImportReviewStore(
+    (state) => state.removeProfileDraft,
+  );
+  const profileFill = profileFieldsToFill(profile, profileDraft.data);
 
   const form = useForm({
     resolver: zodResolver(createUserProfileSchema),
-    defaultValues: {
-      firstName: null,
-      lastName: null,
-      email: null,
-      phone: null,
-      address: null,
-      city: null,
-      state: null,
-      zipCode: null,
-      country: null,
-      linkedinUrl: null,
-      githubUrl: null,
-      portfolioUrl: null,
-      professionalSummary: null,
-    },
+    defaultValues: EMPTY_PROFILE,
   });
 
   const {
@@ -89,29 +113,34 @@ export function PersonalInfoSection({
     formState: { errors, isSubmitting },
   } = form;
 
+  // The sheet opens with what saving the import would store: the saved
+  // details, with imported values only in the fields left blank.
   useEffect(() => {
-    if (profile) {
-      // Keep field refs registered when React Compiler memoizes registration props.
-      reset(
-        {
-          firstName: profile.firstName,
-          lastName: profile.lastName,
-          email: profile.email,
-          phone: profile.phone,
-          address: profile.address,
-          city: profile.city,
-          state: profile.state,
-          zipCode: profile.zipCode,
-          country: profile.country,
-          linkedinUrl: profile.linkedinUrl,
-          githubUrl: profile.githubUrl,
-          portfolioUrl: profile.portfolioUrl,
-          professionalSummary: profile.professionalSummary,
-        },
-        { keepFieldsRef: true },
-      );
-    }
-  }, [profile, reset]);
+    // Keep field refs registered when React Compiler memoizes registration props.
+    reset(
+      {
+        ...(profile
+          ? {
+              firstName: profile.firstName,
+              lastName: profile.lastName,
+              email: profile.email,
+              phone: profile.phone,
+              address: profile.address,
+              city: profile.city,
+              state: profile.state,
+              zipCode: profile.zipCode,
+              country: profile.country,
+              linkedinUrl: profile.linkedinUrl,
+              githubUrl: profile.githubUrl,
+              portfolioUrl: profile.portfolioUrl,
+              professionalSummary: profile.professionalSummary,
+            }
+          : EMPTY_PROFILE),
+        ...profileFieldsToFill(profile, profileDraft.data),
+      },
+      { keepFieldsRef: true },
+    );
+  }, [profile, profileDraft.data, reset]);
 
   const onSubmit = (data: unknown) => {
     const mutation = profile ? updateMutation : createMutation;
@@ -120,6 +149,7 @@ export function PersonalInfoSection({
     mutation.mutate(validatedData, {
       onSuccess: () => {
         toast.success(profile ? "Changes saved" : "Profile saved");
+        removeProfileDraft();
         cancelEditing();
       },
       onError: () => {
@@ -144,8 +174,6 @@ export function PersonalInfoSection({
 
     importResumeMutation.mutate(file, {
       onSuccess: (payload) => {
-        // Keep field refs registered when React Compiler memoizes registration props.
-        reset(payload.profile, { keepFieldsRef: true });
         onImportPreview(payload);
         toast.success("Resume imported. Review each section before saving.");
       },
@@ -156,6 +184,13 @@ export function PersonalInfoSection({
         event.target.value = "";
       },
     });
+  };
+
+  const handleCancel = () => {
+    // Restores the values the sheet opened with, so a discarded edit cannot
+    // be saved by a later submit.
+    reset(undefined, { keepFieldsRef: true });
+    cancelEditing();
   };
 
   const handleEditClick = () => {
@@ -169,7 +204,7 @@ export function PersonalInfoSection({
   const profileSheet = (
     <EntrySheet
       open={isEditing}
-      onClose={cancelEditing}
+      onClose={handleCancel}
       title={profile ? "Edit profile" : "Add your details"}
       description="Your name and contact details head every resume."
     >
@@ -182,10 +217,46 @@ export function PersonalInfoSection({
         }
         handleSubmit={handleSubmit as UseFormHandleSubmit<FieldValues>}
         onSubmit={onSubmit}
-        onCancel={cancelEditing}
+        onCancel={handleCancel}
         submitLabel={profile ? "Save changes" : "Save profile"}
       />
     </EntrySheet>
+  );
+
+  const pendingDetails = profileFill && (
+    <PendingPanel
+      count={Object.keys(profileFill).length}
+      singular="detail"
+      plural="details"
+    >
+      <PendingRow
+        name="imported details"
+        isSaving={createMutation.isPending || updateMutation.isPending}
+        onEdit={handleEditClick}
+        onDiscard={removeProfileDraft}
+        // The form already holds these values; an invalid one opens the sheet
+        // so its message can be seen.
+        onSave={withAsyncHandler(handleSubmit(onSubmit, handleEditClick))}
+      >
+        <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+          {PROFILE_FIELD_LABELS.map(([key, label]) =>
+            profileFill[key] ? (
+              <div
+                key={key}
+                className={
+                  key === "professionalSummary" ? "sm:col-span-2" : undefined
+                }
+              >
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="break-words whitespace-pre-wrap">
+                  {profileFill[key]}
+                </dd>
+              </div>
+            ) : null,
+          )}
+        </dl>
+      </PendingRow>
+    </PendingPanel>
   );
 
   if (!profile) {
@@ -196,6 +267,8 @@ export function PersonalInfoSection({
             title="Personal information"
             description="Your name, contact details and summary."
           />
+
+          {pendingDetails}
 
           <SectionEmpty
             title="No details yet"
@@ -262,15 +335,7 @@ export function PersonalInfoSection({
           }
         />
 
-        {profileDraft.warnings.length > 0 && (
-          <Notice tone="warning" title="Check the imported details">
-            <ul className="flex list-disc flex-col gap-1 pl-4">
-              {profileDraft.warnings.map((warning) => (
-                <li key={warning}>{warning}</li>
-              ))}
-            </ul>
-          </Notice>
-        )}
+        {pendingDetails}
 
         <Card layout="flush" className="flex flex-col gap-5 p-6">
           <div className="flex flex-col gap-2">

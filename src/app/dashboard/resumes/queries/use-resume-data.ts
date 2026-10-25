@@ -25,5 +25,8 @@ export function useResumeData() {
   return useQuery({
     queryKey: resumeDataKeys.data(),
     queryFn: resumeDataApi.get,
+    // This summarises the whole profile, which any profile change alters, so it
+    // is read again each time the generator opens.
+    staleTime: 0,
   });
 }

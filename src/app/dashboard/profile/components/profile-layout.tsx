@@ -21,6 +21,7 @@ import {
   type ProfileSection,
 } from "@/app/dashboard/profile/store/profile-ui-store";
 import { useImportReviewStore } from "@/app/dashboard/profile/store/import-review-store";
+import { profileFieldsToFill } from "@/app/dashboard/profile/utils/import-normalizers";
 
 import { useUserProfile } from "@/app/dashboard/profile/queries/use-user-profile";
 import { useWorkExperiences } from "@/app/dashboard/profile/queries/use-work-experiences";
@@ -60,6 +61,11 @@ export function ProfileLayout() {
   const uploadCount = uploadsQuery.data?.files.length ?? 0;
 
   const initializeImport = useImportReviewStore((state) => state.initialize);
+  const profileDraft = useImportReviewStore((state) => state.profile.data);
+  const importWarnings = useImportReviewStore(
+    (state) => state.profile.warnings,
+  );
+  const profileFill = profileFieldsToFill(userProfile ?? null, profileDraft);
 
   const counts: Record<ProfileSection, number> = useMemo(
     () => ({
@@ -198,12 +204,31 @@ export function ProfileLayout() {
       <div className="grid items-start gap-x-10 gap-y-6 lg:grid-cols-[15rem_minmax(0,1fr)]">
         {/* min-w-0 lets the scrolling index shrink instead of widening the page. */}
         <div className="min-w-0 lg:sticky lg:top-6">
-          <SectionIndex counts={counts} />
+          <SectionIndex counts={counts} profilePending={profileFill !== null} />
         </div>
-        <div className="min-w-0 max-w-3xl">{renderSection()}</div>
+        <div className="min-w-0 max-w-3xl">
+          {/* Import resume is on every tab, so its warnings are too. */}
+          {importWarnings.length > 0 && (
+            <Notice
+              tone="warning"
+              title="Check the imported details"
+              className="mb-6"
+            >
+              <ul className="flex list-disc flex-col gap-1 pl-4">
+                {importWarnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            </Notice>
+          )}
+          {renderSection()}
+        </div>
       </div>
 
-      <PendingImportBanner />
+      <PendingImportBanner
+        profile={userProfile ?? null}
+        profileFill={profileFill}
+      />
     </div>
   );
 }
