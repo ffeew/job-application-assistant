@@ -6,6 +6,7 @@ import {
   projects,
   references,
   resumeUploads,
+  userProfiles,
 } from "../../src/lib/db/schema";
 import { resumeUploadsResponseSchema } from "../../src/app/api/profile/resume-uploads/validators";
 import {
@@ -555,7 +556,7 @@ test.describe(
       await expect(toast(page, "Failed to fetch")).toBeVisible();
       expect(aborted).toBe(true);
       expectedFail(
-        "src/app/dashboard/profile/components/section-index.tsx:133: the browser's TypeError message is shown, because error.message is never empty, so the page's fallback never applies",
+        "src/app/dashboard/profile/components/section-index.tsx:134: the browser's TypeError message is shown, because error.message is never empty, so the page's fallback never applies",
       );
       await expect(
         toast(page, "Couldn't import that resume. Try again."),
@@ -803,6 +804,147 @@ test.describe(
       expect(await rowCount(database, candidate.id)).toEqual([1, 1, 1, 1]);
     });
 
+    test("Save all fills only the blank personal details", async ({
+      page,
+      database,
+      candidate,
+      ai,
+    }) => {
+      await importWith(page, ai, {
+        firstName: "Imported",
+        phone: "+65 6123 4567",
+        professionalSummary: "Imported summary.",
+      });
+      await expect(banner(page)).toContainText(
+        "1 imported item waiting for review",
+      );
+      await expect(banner(page)).toContainText("personal details");
+      await expect(sectionButton(page, "Personal information")).toContainText(
+        "has imported items to review,",
+      );
+      await expect(
+        page
+          .getByRole("main")
+          .getByText("1 detail from your imported resume", { exact: true }),
+      ).toBeVisible();
+      await banner(page)
+        .getByRole("button", { name: "Save all", exact: true })
+        .click();
+      await expect(toast(page, "Saved personal details.")).toBeVisible();
+      await expect(banner(page)).toHaveCount(0);
+      const [stored] = await database
+        .select()
+        .from(userProfiles)
+        .where(eq(userProfiles.userId, candidate.id));
+      expect(stored).toMatchObject({
+        firstName: "Alex",
+        phone: "+65 6123 4567",
+        professionalSummary:
+          "Software engineer building reliable applications.",
+      });
+    });
+
+    test("Save all creates the profile when there is none", async ({
+      page,
+      database,
+      candidate,
+      ai,
+    }) => {
+      await database
+        .delete(userProfiles)
+        .where(eq(userProfiles.userId, candidate.id));
+      await importWith(page, ai, {
+        firstName: "Imported",
+        lastName: "Candidate",
+        professionalSummary: "Imported summary.",
+      });
+      await expect(banner(page)).toContainText(
+        "1 imported item waiting for review",
+      );
+      await banner(page)
+        .getByRole("button", { name: "Save all", exact: true })
+        .click();
+      await expect(toast(page, "Saved personal details.")).toBeVisible();
+      await expect(
+        page
+          .getByRole("main")
+          .getByRole("heading", { name: "Imported Candidate", level: 3 }),
+      ).toBeVisible();
+      expect(
+        await database
+          .select()
+          .from(userProfiles)
+          .where(eq(userProfiles.userId, candidate.id)),
+      ).toMatchObject([
+        {
+          firstName: "Imported",
+          lastName: "Candidate",
+          professionalSummary: "Imported summary.",
+        },
+      ]);
+    });
+
+    test("a re-import leaves out entries already saved", async ({
+      page,
+      ai,
+    }) => {
+      // These match the fixture's saved entries, apart from case.
+      await importWith(page, ai, {
+        workExperiences: [
+          {
+            jobTitle: "Software Engineer",
+            company: "example co",
+            location: null,
+            startDate: "2024-01",
+            endDate: null,
+            isCurrent: true,
+            description: null,
+            technologies: [],
+          },
+        ],
+        education: [
+          {
+            degree: "BSc Computer Science",
+            fieldOfStudy: null,
+            institution: "Example University",
+            location: null,
+            startDate: null,
+            endDate: null,
+            gpa: null,
+            honors: null,
+            relevantCoursework: [],
+          },
+        ],
+        skills: [
+          {
+            name: "typescript",
+            category: "technical",
+            proficiencyLevel: null,
+            yearsOfExperience: null,
+          },
+          {
+            name: "Kafka",
+            category: "tool",
+            proficiencyLevel: null,
+            yearsOfExperience: null,
+          },
+        ],
+      });
+      await expect(banner(page)).toContainText(
+        "1 imported item waiting for review",
+      );
+      await expect(banner(page)).toContainText("1 skill");
+      const leftOut = page
+        .getByRole("main")
+        .getByText(
+          "Already in your profile, so left out: 1 work experience, 1 education entry, 1 skill.",
+          { exact: true },
+        );
+      await expect(leftOut).toBeVisible();
+      await sectionButton(page, "Skills").click();
+      await expect(leftOut).toBeVisible();
+    });
+
     test("a failure part-way stops there, and saving again stores only the rest", async ({
       page,
       database,
@@ -890,7 +1032,7 @@ test.describe(
       await Promise.all(pending.requests.map((request) => request.response()));
       await expect(toast(page, "Saved 1 project.")).toBeVisible();
       expectedFail(
-        "src/app/dashboard/profile/components/pending-import-banner.tsx:110: the banner's isSaving does not disable the rows, so a row Save during Save all posts the same project again",
+        "src/app/dashboard/profile/components/pending-import-banner.tsx:132: the banner's isSaving does not disable the rows, so a row Save during Save all posts the same project again",
       );
       expect((await rowCount(database, candidate.id))[0]).toBe(1);
     });

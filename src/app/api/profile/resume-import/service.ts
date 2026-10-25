@@ -11,6 +11,7 @@ import { normalizeMonth } from "@/lib/month";
 import { normalizeHttpUrl, SHORT_TEXT_MAX } from "@/lib/validators/fields";
 import { recognizeScannedPdf } from "@/lib/ocr-service";
 import { extractResumeText, type ScannedPdfReader } from "./document-text";
+import { skipSavedEntries, type SavedEntries } from "./saved-entries";
 import {
   resumeImportResponseSchema,
   type ResumeImportAchievement,
@@ -38,6 +39,7 @@ const EXTRACTION_TIMEOUT_MS = 90_000;
 type ImportParams = {
   arrayBuffer: ArrayBuffer;
   mimeType: string;
+  saved: SavedEntries;
 };
 
 const ocrService =
@@ -205,11 +207,16 @@ export class ResumeImportService {
     }
     const extraction = await this.extractProfile(markdown);
 
-    return resumeImportResponseSchema.parse({
-      ...extraction,
-      warnings: [...warnings, ...extraction.warnings],
-      markdown,
-    });
+    return resumeImportResponseSchema.parse(
+      skipSavedEntries(
+        {
+          ...extraction,
+          warnings: [...warnings, ...extraction.warnings],
+          markdown,
+        },
+        params.saved,
+      ),
+    );
   }
 
   private async extractProfile(
@@ -270,7 +277,9 @@ export class ResumeImportService {
     const prompt = `You are assisting with resume onboarding for a job-application tool.
 The resume content was extracted as plain text, so the layout may be imperfect. A trailing "Links:" list holds link targets that were not visible in the text.
 
-Populate the provided schema using only facts that appear in the resume. Use null for fields that are missing, keep URLs complete with their https:// scheme, and limit the professional summary to 600 characters or fewer. Write every date as YYYY-MM, using 01 for the month when only the year is given, and use null with isCurrent or isOngoing set to true for a role or project that has not ended. Do not invent information.`;
+Populate the provided schema using only facts that appear in the resume. Use null for any other field that is missing, and keep URLs complete with their https:// scheme. Write every date as YYYY-MM, using 01 for the month when only the year is given, and use null with isCurrent or isOngoing set to true for a role or project that has not ended. Do not invent information.
+
+For professionalSummary, use the resume's own summary or objective when it has one. Otherwise write two or three sentences of your own from the roles, skills and education the resume lists, adding nothing it does not say. Keep it to 600 characters or fewer.`;
 
     const result = await generateText({
       model: groq(env.GROQ_MODEL),

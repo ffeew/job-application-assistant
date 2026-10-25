@@ -35,9 +35,10 @@ const sections: SectionItem[] = [
 
 interface SectionIndexProps {
   counts: Record<ProfileSection, number>;
+  profilePending: boolean;
 }
 
-export function SectionIndex({ counts }: SectionIndexProps) {
+export function SectionIndex({ counts, profilePending }: SectionIndexProps) {
   const activeSection = useProfileUIStore((state) => state.activeSection);
   const setActiveSection = useProfileUIStore((state) => state.setActiveSection);
 
@@ -51,7 +52,7 @@ export function SectionIndex({ counts }: SectionIndexProps) {
     ),
     achievements: useImportReviewStore((state) => state.achievements.length),
     references: useImportReviewStore((state) => state.references.length),
-    personal: 0,
+    personal: profilePending ? 1 : 0,
     files: 0,
   };
 

@@ -146,11 +146,7 @@ test.describe(
         .getByRole("main")
         .getByRole("link", { name: "Generate resume", exact: true })
         .click();
-      await expect(skillsRow).toContainText("1");
-      expectedFail(
-        "src/app/dashboard/resumes/queries/use-resume-data.ts:25: no profile mutation invalidates the generator's resume data, so its counts stay as they were for five minutes",
-      );
-      await expect(skillsRow).toContainText("2", { timeout: 2_000 });
+      await expect(skillsRow).toContainText("2");
     });
 
     test("a deleted tailored resume no longer counts as saved for its application", async ({

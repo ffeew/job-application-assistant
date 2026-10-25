@@ -3,6 +3,7 @@ import { getUserId } from "@/app/api/profile/utils";
 import { limitAiRequest } from "@/app/api/ai-rate-limit";
 import { fileStorageAvailable } from "@/app/api/stored-files";
 import { keepUpload } from "@/app/api/profile/resume-uploads/service";
+import { ProfileService } from "@/app/api/profile/service";
 import { logger } from "@/lib/logger";
 import { ResumeImportError } from "./errors";
 import { ResumeImportService } from "./service";
@@ -26,6 +27,7 @@ const tooLargeResponse = () =>
   );
 
 const resumeImportService = new ResumeImportService();
+const profileService = new ProfileService();
 
 export async function POST(request: NextRequest) {
   const userId = await getUserId(request);
@@ -94,9 +96,12 @@ export async function POST(request: NextRequest) {
   }
 
   try {
+    // Read before the model call, so a database failure costs no AI request.
+    const saved = await profileService.getImportMatchFields(userId);
     const result = await resumeImportService.importProfileFromResume({
       arrayBuffer,
       mimeType,
+      saved,
     });
 
     // The original is kept once it has been read, so every file listed under

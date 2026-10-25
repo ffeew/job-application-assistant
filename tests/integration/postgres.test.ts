@@ -6,8 +6,12 @@ import { NextRequest } from "next/server";
 import { generateText } from "ai";
 import {
   account,
+  achievements,
+  certifications,
   education,
   jobApplications,
+  projects,
+  references,
   resumes,
   resumeGenerationJobs,
   resumeUploads,
@@ -364,6 +368,86 @@ describe.skipIf(!integration)("PostgreSQL and persistent generation", () => {
     expect(await new ProfileService().deleteSkill(userId, skill.id)).toBe(
       false,
     );
+  });
+
+  test("an import is matched only against the user's own saved entries", async () => {
+    const { ProfileService } =
+      await import("../../src/app/api/profile/service");
+    const foreign = "Foreign entry";
+    const [own] = await database.db
+      .insert(skills)
+      .values({ userId, name: "Own skill", category: "technical" })
+      .returning();
+    const [work] = await database.db
+      .insert(workExperiences)
+      .values({
+        userId: otherUserId,
+        jobTitle: foreign,
+        company: foreign,
+        startDate: "2024-01",
+      })
+      .returning();
+    const [school] = await database.db
+      .insert(education)
+      .values({ userId: otherUserId, degree: foreign, institution: foreign })
+      .returning();
+    const [skill] = await database.db
+      .insert(skills)
+      .values({ userId: otherUserId, name: foreign, category: "technical" })
+      .returning();
+    const [project] = await database.db
+      .insert(projects)
+      .values({ userId: otherUserId, title: foreign })
+      .returning();
+    const [certification] = await database.db
+      .insert(certifications)
+      .values({
+        userId: otherUserId,
+        name: foreign,
+        issuingOrganization: foreign,
+      })
+      .returning();
+    const [achievement] = await database.db
+      .insert(achievements)
+      .values({ userId: otherUserId, title: foreign, organization: foreign })
+      .returning();
+    const [reference] = await database.db
+      .insert(references)
+      .values({ userId: otherUserId, name: foreign })
+      .returning();
+    if (
+      !own ||
+      !work ||
+      !school ||
+      !skill ||
+      !project ||
+      !certification ||
+      !achievement ||
+      !reference
+    )
+      throw new Error("Missing seeded entry");
+    try {
+      const saved = await new ProfileService().getImportMatchFields(userId);
+      expect(saved.skills).toContainEqual({ name: "Own skill" });
+      expect(JSON.stringify(saved)).not.toContain(foreign);
+    } finally {
+      await database.db.delete(skills).where(eq(skills.id, own.id));
+      await database.db
+        .delete(workExperiences)
+        .where(eq(workExperiences.id, work.id));
+      await database.db.delete(education).where(eq(education.id, school.id));
+      await database.db.delete(skills).where(eq(skills.id, skill.id));
+      await database.db.delete(projects).where(eq(projects.id, project.id));
+      await database.db
+        .delete(certifications)
+        .where(eq(certifications.id, certification.id));
+      await database.db
+        .delete(achievements)
+        .where(eq(achievements.id, achievement.id));
+      await database.db
+        .delete(references)
+        .where(eq(references.id, reference.id));
+    }
   });
 
   test("HTTP creation returns 202, validation errors return 400, and ownership is enforced", async () => {

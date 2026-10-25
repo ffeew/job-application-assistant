@@ -11,6 +11,7 @@ import {
   expectedFail,
   hold,
   importReply,
+  importResume,
   isValid,
   MALFORMED_JSON,
   recordRequests,
@@ -291,7 +292,7 @@ test.describe(
       expect(rows).toHaveLength(1);
       expect(response.status()).toBe(500);
       expectedFail(
-        "src/app/api/profile/service.ts:64: the insert does not handle the unique user_id, so the violation reaches routeErrorResponse and returns 500",
+        "src/app/api/profile/service.ts:65: the insert does not handle the unique user_id, so the violation reaches routeErrorResponse and returns 500",
       );
       expect(response.status()).toBeLessThan(500);
     });
@@ -440,6 +441,11 @@ test.describe(
       expect(sent ? userPrompt(sent) : undefined).toContain(
         "Imported Candidate",
       );
+      // Checked before the sheet opens, since the modal hides the rest of the page.
+      const banner = page
+        .getByRole("status")
+        .filter({ hasText: "waiting for review" });
+      await expect(banner).toContainText("1 imported item waiting for review");
 
       await addDetails(page).click();
       const form = page.getByRole("dialog", { name: "Add your details" });
@@ -461,6 +467,7 @@ test.describe(
         page.getByText("Profile saved", { exact: true }),
       ).toBeVisible();
       await expect(form).toBeHidden();
+      await expect(banner).toHaveCount(0);
       await expect(
         page
           .getByRole("main")
@@ -521,6 +528,38 @@ test.describe("Edit personal information", { tag: "@personal-edit" }, () => {
   function saveChanges(form: Locator) {
     return form.getByRole("button", { name: "Save changes", exact: true });
   }
+
+  test("a header import fills only blank fields in the form, and Discard restores them", async ({
+    page,
+    ai,
+  }) => {
+    ai.reply(importReply({ firstName: "Imported", phone: "+65 6123 4567" }));
+    await page.goto("/dashboard/profile");
+    await importResume(page, {
+      name: "resume.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("Imported\n+65 6123 4567\n"),
+    });
+    await expect(page.getByText(IMPORTED, { exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "Edit profile" });
+    await expect(form.getByLabel("First name", { exact: true })).toHaveValue(
+      "Alex",
+    );
+    await expect(form.getByLabel("Phone", { exact: true })).toHaveValue(
+      "+65 6123 4567",
+    );
+    await form.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(form).toBeHidden();
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: "Discard imported details", exact: true })
+      .click();
+    await page.getByRole("button", { name: "Edit", exact: true }).click();
+    await expect(form.getByLabel("Phone", { exact: true })).toHaveValue("");
+  });
 
   test("contact details and links are saved, and a cleared email is removed", async ({
     page,

@@ -38,6 +38,7 @@ import type {
   UserProfileResponse,
   WorkExperienceResponse,
 } from "./validators";
+import type { SavedEntries } from "./resume-import/saved-entries";
 
 // Entries share a display order until one is moved, and PostgreSQL returns
 // ties in storage order, which changes when a row is edited. Ties fall back to
@@ -844,5 +845,71 @@ export class ProfileService {
           ),
       ),
     );
+  }
+
+  // Every saved entry is matched, so this reads all rows rather than one page.
+  async getImportMatchFields(userId: string): Promise<SavedEntries> {
+    const [
+      workExperienceRows,
+      educationRows,
+      skillRows,
+      projectRows,
+      certificationRows,
+      achievementRows,
+      referenceRows,
+    ] = await Promise.all([
+      db
+        .select({
+          jobTitle: workExperiences.jobTitle,
+          company: workExperiences.company,
+          startDate: workExperiences.startDate,
+        })
+        .from(workExperiences)
+        .where(eq(workExperiences.userId, userId)),
+      db
+        .select({
+          degree: education.degree,
+          institution: education.institution,
+        })
+        .from(education)
+        .where(eq(education.userId, userId)),
+      db
+        .select({ name: skills.name })
+        .from(skills)
+        .where(eq(skills.userId, userId)),
+      db
+        .select({ title: projects.title })
+        .from(projects)
+        .where(eq(projects.userId, userId)),
+      db
+        .select({
+          name: certifications.name,
+          issuingOrganization: certifications.issuingOrganization,
+        })
+        .from(certifications)
+        .where(eq(certifications.userId, userId)),
+      db
+        .select({
+          title: achievements.title,
+          organization: achievements.organization,
+          date: achievements.date,
+        })
+        .from(achievements)
+        .where(eq(achievements.userId, userId)),
+      db
+        .select({ name: references.name })
+        .from(references)
+        .where(eq(references.userId, userId)),
+    ]);
+
+    return {
+      workExperiences: workExperienceRows,
+      education: educationRows,
+      skills: skillRows,
+      projects: projectRows,
+      certifications: certificationRows,
+      achievements: achievementRows,
+      references: referenceRows,
+    };
   }
 }
